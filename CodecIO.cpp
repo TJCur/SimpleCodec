@@ -1,8 +1,5 @@
 #include "CodecIO.hpp"
 
-CodecIO::~CodecIO() {
-  close(); // ensure closure on destruction
-}
 
 bool CodecIO::openWrite(const std::string &filename, int width, int height, float fps, int blockSize)
 {
@@ -29,7 +26,7 @@ bool CodecIO::openWrite(const std::string &filename, int width, int height, floa
 
 void CodecIO::writeFrame(const EncodedResult &frame)
 {
-  
+
   // 1. Write the number of motion vectors
   uint32_t vectorCount = static_cast<uint32_t>(frame.vectors.size());
   m_file.write(reinterpret_cast<char *>(&vectorCount), sizeof(vectorCount));
@@ -42,10 +39,19 @@ void CodecIO::writeFrame(const EncodedResult &frame)
                  vectorCount * sizeof(MotionVector));
   }
 
-  // 3. Write the Residual Matrix
-  // Note: We write the raw data buffer directly from OpenCV
-  m_file.write(reinterpret_cast<char *>(frame.residual.data),
-               frame.residual.total() * frame.residual.elemSize());
+  size_t rawSize = frame.residual.total() * frame.residual.elemSize();
+
+  std::vector<char> compressedBuffer(LZ4_compressBound(rawSize));
+  int compressedSize = LZ4_compress_default(
+      reinterpret_cast<const char *>(frame.residual.data),
+      compressedBuffer.data(),
+      rawSize,
+      compressedBuffer.size()
+  );
+
+  // 3. Write the COMPRESSED size first, then the data
+  m_file.write(reinterpret_cast<char*>(&compressedSize), sizeof(compressedSize));
+  m_file.write(compressedBuffer.data(), compressedSize);
 }
 
 bool CodecIO::openRead(const std::string &filename)
@@ -81,9 +87,27 @@ bool CodecIO::readFrame(EncodedResult &result)
   }
 
   // 2. Prepare and Read Residual
+  int compressedSize = 0 ;
+  if (!m_file.read(reinterpret_cast<char *>(&compressedSize), sizeof(compressedSize)))
+    return false;
+  
+  std::vector<char> compressedBuffer(compressedSize);
+  m_file.read(compressedBuffer.data(), compressedSize);
+  
   result.residual = cv::Mat(m_height, m_width, CV_MAKETYPE(CV_16S, 3));
-  m_file.read(reinterpret_cast<char *>(result.residual.data),
-              result.residual.total() * result.residual.elemSize());
+  size_t rawSize = result.residual.total() * result.residual.elemSize();
+  
+  int decompressBytes = LZ4_decompress_safe(
+    compressedBuffer.data(),
+    reinterpret_cast<char*>(result.residual.data),
+    compressedSize,
+    static_cast<int>(rawSize)
+  );
+
+  if (decompressBytes < 0) // error decompression failed
+  { 
+    return false;
+  }
 
   return true;
 }

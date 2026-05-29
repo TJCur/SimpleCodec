@@ -4,6 +4,8 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <lz4.h>
+
 #include "SimpleCodec.hpp"
 
 /// @brief Handles binary file serialization/deserialization for the codec.
