@@ -16,7 +16,7 @@ int main(int argc, char **argv)
     root = root.parent_path();
   }
 
-  std::string inputFileName = "0558_1080.MP4";
+  std::string inputFileName = "0558_720.MP4";
   std::string outputFileName = "0558_com.myvid";
 
   std::string inputPath = (root / "data" / inputFileName).string();

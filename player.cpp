@@ -22,12 +22,15 @@ int main(int argc, char **argv)
   std::unique_ptr<SimpleCodec> decoder;
 
   // 2. Open the custom file
+  std::string filePath = "out/0558_com.myvid";
   // The reader fills internal variables (w, h, count) from the header
-  if (!reader.openRead(root / "out/0558_com.myvid"))
+  if (!reader.openRead(root / filePath))
   {
     std::cerr << "Error: Could not open the codec file!" << std::endl;
     return -1;
   }
+
+  std::cout<< "File loaded: " << filePath <<  std::endl;
 
   decoder = std::make_unique<SimpleCodec>(-1, reader.getBlockSize(), -1); // initalise the decode with the necceasry blockSize info
 

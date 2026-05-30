@@ -19,11 +19,13 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
     // first residual is effectively the I-frame.
     current.copyTo(m_previousFrame); // for first frame just save the frame and move on
 
+    std::cout << "first frame type and size: " << current.type() << " " << current.channels() << " " << current.size() << std::endl;
+
     current.convertTo(result.residual, CV_MAKETYPE(CV_16S, current.channels()));
     return result;
   }
 
-  // loop over macro block
+  // loop over macro blocks
   result.residual = cv::Mat::zeros(current.size(), CV_MAKETYPE(CV_16S, current.channels()));
   result.vectors.clear();
 
@@ -62,7 +64,8 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
 
 cv::Mat SimpleCodec::decode(const EncodedResult &result)
 {
-  if (m_previousFrame.empty()) {
+  if (m_previousFrame.empty())
+  {
     // first frame is I-Frame
     result.residual.convertTo(m_previousFrame, CV_8U);
     return m_previousFrame.clone();
@@ -86,7 +89,7 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
 
       // extract residual block from residual map
       cv::Mat residualBlock = result.residual(blockRect);
-      
+
       cv::Mat reconBlock;
       cv::add(refBlock, residualBlock, reconBlock, cv::noArray(), CV_8U);
 
