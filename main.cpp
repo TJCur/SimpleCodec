@@ -13,8 +13,25 @@ void printUsage(const char *exeName)
             << "Example: " << exeName << " video.mp4 compressed.myvid\n";
 }
 
+const std::string keys =
+    "{help h usage ? |      | show this message }"
+    "{@input         |<none>| input video path }"
+    "{@output        |      | output myvid path }"
+    "{blocksize bs    |16    | macroblock size (e.g. 8, 16, 32) }"
+    "{quant qf        |10    | residual quantization factor (1-255) }"
+    "{range sr        |8     | motion search range in pixels }";
+
 int main(int argc, char **argv)
 {
+  cv::CommandLineParser parser(argc, argv, keys);
+  SimpleCodec codec;
+
+  if (parser.has("help"))
+  {
+    parser.printMessage();
+    return 0;
+  }
+
   // 1. Basic Argument Validation
   if (argc < 2)
   {
@@ -22,17 +39,36 @@ int main(int argc, char **argv)
     return -1;
   }
 
-  std::string inputPath = argv[1];
-  std::string outputPath;
+  // -- -Parse Inputs-- -
+  std::string inputPath = parser.get<std::string>("@input");
 
-  // 2. Determine Output Path
-  if (argc >= 3)
+  if (parser.has("blocksize"))
   {
-    outputPath = argv[2];
+    int bs = parser.get<int>("blocksize");
+    codec.setBlockSize(bs);
   }
-  else
+  if (parser.has("quant"))
   {
-    // Default: use input filename with .myvid extension in current directory
+    int qf = parser.get<int>("quant");
+    codec.setResidualQuantization(qf);
+  }
+  if (parser.has("range"))
+  {
+    int sr = parser.get<int>("range");
+    codec.setSearchRange(sr);
+  }
+
+  // Check for parsing errors
+  if (!parser.check())
+  {
+    parser.printErrors();
+    return -1;
+  }
+
+  // Determine Output Path logic
+  std::string outputPath = parser.get<std::string>("@output");
+  if (outputPath.empty())
+  {
     fs::path p(inputPath);
     outputPath = p.stem().string() + "_comp.myvid";
   }
@@ -62,7 +98,6 @@ int main(int argc, char **argv)
   }
 
   // encoding
-  SimpleCodec codec;
   CodecIO codecIO;
 
   // 1. Get properties from the input video

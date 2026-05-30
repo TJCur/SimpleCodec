@@ -8,7 +8,13 @@ encode and compress
 decode play and save as mp4 for convient viewing
 ./player ../out/0558_comp.myvid ../out/0558_comp.mp4
 
-
+command line interface:
+"{help h usage ? |      | show this message }"
+    "{@input         |<none>| input video path }"
+    "{@output        |      | output myvid path }"
+    "{blocksize bs    |16    | macroblock size (e.g. 8, 16, 32) }"
+    "{quant qf        |10    | residual quantization factor (1-255) }"
+    "{range sr        |8     | motion search range in pixels }";
 
 
 File Format: 
