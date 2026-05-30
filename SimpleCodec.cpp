@@ -35,7 +35,7 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
     // first residual is effectively the I-frame.
     workingFrame.copyTo(m_previousFrame); // for first frame just save the frame and move on
 
-    std::cout << "first frame type and size: " << workingFrame.type() << " " << workingFrame.channels() << " " << workingFrame.size() << std::endl;
+    std::cout << "first frame type and channels and size: " << workingFrame.type() << " " << workingFrame.channels() << " " << workingFrame.size() << std::endl;
 
     workingFrame.convertTo(result.residual, CV_MAKETYPE(CV_16S, workingFrame.channels()));
     return result;
@@ -49,6 +49,8 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
   // loop over macro blocks
   result.residual = cv::Mat::zeros(workingFrame.size(), CV_MAKETYPE(CV_16S, workingFrame.channels()));
   result.vectors.clear();
+
+  cv::Mat renconstructedFrame = cv::Mat::zeros(workingFrame.size(), CV_MAKETYPE(CV_8U, workingFrame.channels()));
 
   for (int y = 0; y <= workingFrame.rows - m_blockSize; y += m_blockSize)
   {
@@ -70,14 +72,14 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
       cv::Mat residualBlock;
       cv::subtract(currentBlock, bestMatchBlock, residualBlock, cv::noArray(), CV_16S);
 
-      // quantization residual block for better compression
-      // 1. Divide and truncate (This forces values between -255 and 255 to become 0, Qf, or -Qf)
-      residualBlock.convertTo(residualBlock, CV_16S, 1.0 / m_residualQuantization);
+      // After multiplying back by m_residualQuantization
+      // Clamp the residual to [-255, 255]
+      cv::threshold(residualBlock, residualBlock, 255, 255, cv::THRESH_TRUNC);
+      cv::threshold(residualBlock, residualBlock, -255, -255, cv::THRESH_TOZERO_INV);
 
-      // 2. Multiply back to original scale
+      residualBlock /= m_residualQuantization;
       residualBlock *= m_residualQuantization;
 
-      // paste residual into the full residual map
       residualBlock.copyTo(result.residual(blockRect));
 
       // stop drifting the m_previous frame has to be what the decode process will see to
@@ -86,11 +88,11 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
       bestMatchBlock.convertTo(bestMatch16, CV_16S); // Move to 16-bit for safe math
       cv::add(bestMatch16, residualBlock, recon16);
       recon16.convertTo(recon8, CV_8U);       // Clamp back to 0-255 range
-      recon8.copyTo(workingFrame(blockRect)); // Update the reference
+      recon8.copyTo(renconstructedFrame(blockRect)); // Update the reference
     }
   }
   // working frame has been rewrittin with the results of the best match from the motion vector plus the residuals quantized
-  workingFrame.copyTo(m_previousFrame);
+  renconstructedFrame.copyTo(m_previousFrame);
   return result;
 }
 
@@ -122,14 +124,20 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
       cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
       cv::Mat refBlock = m_previousFrame(refRect);
 
+      cv::Mat refBlock16;
+      refBlock.convertTo(refBlock16, CV_16S);
+
       // extract residual block from residual map
       cv::Mat residualBlock = result.residual(blockRect);
 
-      cv::Mat reconBlock;
-      cv::add(refBlock, residualBlock, reconBlock, cv::noArray(), CV_8U);
+      cv::Mat reconBlock16;
+      cv::add(refBlock16, residualBlock, reconBlock16, cv::noArray(), CV_16S);
+
+      cv::Mat reconBlock8;
+      reconBlock16.convertTo(reconBlock8, CV_8U);
 
       // paste reconstructed block into final frame
-      reconBlock.copyTo(decodedFrameYuv(blockRect));
+      reconBlock8.copyTo(decodedFrameYuv(blockRect));
     }
   }
 

@@ -25,7 +25,7 @@ public:
     int threshold = 5, 
     int blocksize = 16, 
     int searchRange = 4,
-    int residualQuantization = 50
+    int residualQuantization = 5
   ); // Constructor
   ~SimpleCodec();                                                          // Destructor
 
