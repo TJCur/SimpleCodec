@@ -57,6 +57,12 @@ public:
    */
   bool readFrame(EncodedResult &frame);
 
+  /** @brief Returns frame width of the file that is currently opened. */
+  int getWidth();
+
+  /** @brief Returns frame height of the file that is currently opened. */
+  int getHeight();
+
   /** @brief Returns the total number of frames detected in the file header. */
   int getFrameCount();
 

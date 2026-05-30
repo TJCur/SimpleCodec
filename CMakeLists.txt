@@ -16,11 +16,11 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(LZ4 REQUIRED liblz4)
 
 # 3. Tell CMake where your source files are
-add_executable(MyCodec main.cpp SimpleCodec.cpp CodecIO.cpp)
+add_executable(curCodec main.cpp SimpleCodec.cpp CodecIO.cpp)
 # 4. Link OpenCV to your project
-target_link_libraries(MyCodec ${OpenCV_LIBS} ${LZ4_LIBRARIES})
+target_link_libraries(curCodec ${OpenCV_LIBS} ${LZ4_LIBRARIES})
 # This tells VS and other IDEs to start the app in the project root
-set_target_properties(MyCodec PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+set_target_properties(curCodec PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
 
 # 3. Tell CMake where your source files are
 add_executable(player player.cpp SimpleCodec.cpp CodecIO.cpp)

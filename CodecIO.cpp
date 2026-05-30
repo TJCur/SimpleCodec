@@ -112,6 +112,10 @@ bool CodecIO::readFrame(EncodedResult &result)
   return true;
 }
 
+int CodecIO::getWidth() { return m_width; }
+
+int CodecIO::getHeight() { return m_height; }
+
 int CodecIO::getFrameCount() { return m_frameCount; }
 
 float CodecIO::getFps() { return m_fps; };

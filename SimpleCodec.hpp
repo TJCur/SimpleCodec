@@ -29,6 +29,12 @@ public:
   ); // Constructor
   ~SimpleCodec();                                                          // Destructor
 
+  SimpleCodec& setThreshold(int t) { m_threshold = t; return *this; }
+  SimpleCodec& setBlockSize(int b) { m_blockSize = b; return *this; }
+  SimpleCodec& setSearchRange(int r) { m_searchRange = r; return *this; }
+  SimpleCodec& setResidualQuantization(int q) { m_residualQuantization = q; return *this; }
+
+
   /**
    * @brief Encodes a single frame by calculating motion vectors and residuals.
    * * If it's the first frame, it is treated as an I-Frame (the full image is stored

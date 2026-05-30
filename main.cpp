@@ -7,32 +7,47 @@
 
 namespace fs = std::filesystem;
 
+void printUsage(const char *exeName)
+{
+  std::cout << "Usage: " << exeName << " <input_path> [output_path]\n"
+            << "Example: " << exeName << " video.mp4 compressed.myvid\n";
+}
+
 int main(int argc, char **argv)
 {
-  // 1. Determine the Project Root
-  fs::path root = fs::current_path();
-  while (!fs::exists(root / "data") && root.has_parent_path()) //   // Keep going up until the "data" folder found
+  // 1. Basic Argument Validation
+  if (argc < 2)
   {
-    root = root.parent_path();
-  }
-
-  std::string inputFileName = "0558_720.MP4";
-  std::string outputFileName = "0558_com.myvid";
-
-  std::string inputPath = (root / "data" / inputFileName).string();
-  std::string outputPath = (root / "out" / outputFileName).string();
-
-  std::cout << "inputPath: " << inputPath << std::endl;
-  std::cout << "outputPath: " << outputPath << std::endl;
-
-  std::cout << "Attempting to open: " << inputPath << std::endl;
-
-  if (!fs::exists(inputPath))
-  {
-    std::cerr << "File does NOT exist at: " << fs::absolute(inputPath) << std::endl;
+    printUsage(argv[0]);
     return -1;
   }
 
+  std::string inputPath = argv[1];
+  std::string outputPath;
+
+  // 2. Determine Output Path
+  if (argc >= 3)
+  {
+    outputPath = argv[2];
+  }
+  else
+  {
+    // Default: use input filename with .myvid extension in current directory
+    fs::path p(inputPath);
+    outputPath = p.stem().string() + "_comp.myvid";
+  }
+
+  // 3. File Verification
+  if (!fs::exists(inputPath))
+  {
+    std::cerr << "Error: Input file does not exist: " << inputPath << std::endl;
+    return -1;
+  }
+
+  std::cout << "Input:  " << inputPath << std::endl;
+  std::cout << "Output: " << outputPath << std::endl;
+
+  // -- processing logic
   // uses windows native "Microsoft Media Foundation (MSMF) if users is on windows machine"
 #ifdef _WIN32
   cv::VideoCapture cap(inputPath, cv::CAP_MSMF);
@@ -42,7 +57,7 @@ int main(int argc, char **argv)
 
   if (!cap.isOpened())
   {
-    std::cerr << "OpenCV stil was unable tp open file" << std::endl;
+    std::cerr << "OpenCV Error: Could not open video file." << std::endl;
     return -1;
   }
 
@@ -55,12 +70,16 @@ int main(int argc, char **argv)
   int frame_height = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT));
   double fps = cap.get(cv::CAP_PROP_FPS);
 
-  codecIO.openWrite(outputPath, frame_width, frame_height, (float)fps, codec.getBlockSize());
+  if (!codecIO.openWrite(outputPath, frame_width, frame_height, (float)fps, codec.getBlockSize()))
+  {
+    std::cerr << "Error: Could not open output file for writing." << std::endl;
+    return -1;
+  }
 
   EncodedResult currentResult;
   cv::Mat currentFrame;
-  
-  std::cout << "Encoding: " << inputFileName << " to: " << outputPath << std::endl;
+
+  std::cout << "Encoding frames..." << std::endl;
   while (true)
   {
     cap >> currentFrame;
@@ -73,4 +92,7 @@ int main(int argc, char **argv)
     codecIO.writeFrame(currentResult);
   }
   codecIO.close();
+  std::cout << "Success! File saved to " << outputPath << std::endl;
+
+  return 0;
 }

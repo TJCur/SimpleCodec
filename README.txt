@@ -1,10 +1,12 @@
 in build folder:
 cmake ..
 cmake --build .
-./MyCodec
 
-then
-./player
+encode and compress
+./curCodec ../data/0558_720.MP4 ../out/0558_comp.myvid
+
+decode play and save as mp4 for convient viewing
+./player ../out/0558_comp.myvid ../out/0558_comp.mp4
 
 
 
@@ -20,5 +22,6 @@ Frames: (Initial frame stores I-Frame as its residual) (P-Frame):
     [Compressed Residual Pixels]
 
 
-    720 * 1280 video encoded to 1,684,167,632 bytes = (720*1280*2(16bit residual) * 3(color channels) + 4(vector count)) * 303( frames) + 302 (frames first has no vectors) * 80 * 45 (num macro blocks) * 8 (size of motion vector)
-    applying lz4 compression reduced size to 248,338,870 bytes
+    1.6Gb   720 * 1280 video encoded to 1,684,167,632 bytes = (720*1280*2(16bit residual) * 3(color channels) + 4(vector count)) * 303( frames) + 302 (frames first has no vectors) * 80 * 45 (num macro blocks) * 8 (size of motion vector)
+    256Mb   applying lz4 compression reduced size to 248,338,870 bytes
+    85Mb    adding quantization with q factor 0f 5 file size
