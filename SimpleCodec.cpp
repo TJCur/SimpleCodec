@@ -108,10 +108,8 @@ bool SimpleCodec::encodePFrame(const cv::Mat &frame, EncodedResult &result)
         cv::Mat bestMatchBlock = m_previousFrame(refRect);
 
         // calculate residual against best match block
-        cv::Mat residualBlock;
+        cv::Mat residualBlock = result.residual(blockRect);
         calculateResidual(currentBlock, bestMatchBlock, residualBlock);
-
-        residualBlock.copyTo(result.residual(blockRect));
 
         // stop drifting the m_previous frame has to be what the decode process will see to
         cv::Mat reconBlock;
@@ -155,10 +153,6 @@ bool SimpleCodec::calculateResidual(const cv::Mat &currentBlock, const cv::Mat &
   {
     cv::subtract(currentBlock, bestMatchBlock, resultingResidual, cv::noArray(), CV_16S);
 
-    // Clamp the residual to [-255, 255]
-    cv::threshold(resultingResidual, resultingResidual, 255, 255, cv::THRESH_TRUNC);
-    cv::threshold(resultingResidual, resultingResidual, -255, -255, cv::THRESH_TOZERO_INV);
-
     quantizeResidual(resultingResidual);
 
     return true;
@@ -177,12 +171,26 @@ bool SimpleCodec::quantizeResidual(cv::Mat &residualBlock)
     std::cerr << "Error: residualBlock is empty or quantization factor is invalid." << std::endl;
   }
 
+  if (m_residualQuantization <= 1)
+    return true;
+
   try
   {
     if (m_residualQuantization > 0)
     {
-      residualBlock /= m_residualQuantization;
+      cv::Mat pos = (residualBlock >= 0);
+      cv::Mat neg = (residualBlock < 0);
+      cv::Mat signBit;
+      cv::subtract(pos, neg, signBit, cv::noArray(), CV_16S);
+      signBit.convertTo(signBit, CV_16S, 1.0 / 255.0);
+
+      // Apply 'Nudge' toward zero
+      int halfQ = m_residualQuantization / 2;
+      residualBlock -= halfQ * signBit;
+
+      cv::divide(residualBlock, m_residualQuantization, residualBlock);
       residualBlock *= m_residualQuantization;
+      
     }
     return true;
   }
