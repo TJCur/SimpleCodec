@@ -93,8 +93,12 @@ bool CodecIO::readFrame(EncodedResult &result)
   
   std::vector<char> compressedBuffer(compressedSize);
   m_file.read(compressedBuffer.data(), compressedSize);
+
+  // padd out input to multiple of block size
+  int padBottom = (m_blockSize - (m_height % m_blockSize)) % m_blockSize;
+  int padRight = (m_blockSize - (m_width % m_blockSize)) % m_blockSize;
   
-  result.residual = cv::Mat(m_height, m_width, CV_MAKETYPE(CV_16S, 3));
+  result.residual = cv::Mat(m_height+padBottom, m_width+padRight, CV_MAKETYPE(CV_16S, 3));
   size_t rawSize = result.residual.total() * result.residual.elemSize();
   
   int decompressBytes = LZ4_decompress_safe(

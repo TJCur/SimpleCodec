@@ -67,6 +67,8 @@ int main(int argc, char **argv)
   // initalise the decode with the necceasry blockSize info
   decoder = std::make_unique<SimpleCodec>();
   decoder->setBlockSize(blockSize); 
+  decoder->setWidth(frame_width);
+  decoder->setHeight(frame_height);
   
   // writer for storing file as mp4
   cv::VideoWriter writer(outputPath,

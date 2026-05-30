@@ -33,6 +33,8 @@ public:
   SimpleCodec& setBlockSize(int b) { m_blockSize = b; return *this; }
   SimpleCodec& setSearchRange(int r) { m_searchRange = r; return *this; }
   SimpleCodec& setResidualQuantization(int q) { m_residualQuantization = q; return *this; }
+  SimpleCodec& setWidth(int w) { m_width = w; return *this; }
+  SimpleCodec& setHeight(int h) { m_height = h; return *this; }
 
 
   /**
@@ -83,6 +85,8 @@ private:
   int m_blockSize;
   int m_searchRange;
   int m_residualQuantization;
+  int m_width;
+  int m_height;
 };
 
 #endif // SIMPLE_CODEC_HPP

@@ -13,43 +13,50 @@ SimpleCodec::~SimpleCodec() {}
 EncodedResult SimpleCodec::encode(const cv::Mat &current)
 {
   EncodedResult result;
+  cv::Mat workingFrame;
 
   // convert to YUV
-  cv::Mat currentYuv;
-  cv::cvtColor(current, currentYuv, cv::COLOR_BGR2YCrCb);
+  cv::cvtColor(current, workingFrame, cv::COLOR_BGR2YCrCb);
+
+  // padd out input to multiple of block size
+  int padBottom = (m_blockSize - (workingFrame.size().height % m_blockSize)) % m_blockSize;
+  int padRight = (m_blockSize - (workingFrame.size().width % m_blockSize)) % m_blockSize;
+
+  // padd out to make multiple of block size
+  cv::copyMakeBorder(workingFrame, workingFrame, 0, padBottom, 0, padRight, cv::BORDER_REPLICATE);
 
   std::vector<cv::Mat> channels;
-  cv::split(currentYuv, channels);
+  cv::split(workingFrame, channels);
 
-  cv::Mat& currentY = channels[0];
+  cv::Mat &currentY = channels[0];
 
   if (m_previousFrame.empty())
   {
     // first residual is effectively the I-frame.
-    currentYuv.copyTo(m_previousFrame); // for first frame just save the frame and move on
+    workingFrame.copyTo(m_previousFrame); // for first frame just save the frame and move on
 
-    std::cout << "first frame type and size: " << current.type() << " " << current.channels() << " " << current.size() << std::endl;
+    std::cout << "first frame type and size: " << workingFrame.type() << " " << workingFrame.channels() << " " << workingFrame.size() << std::endl;
 
-    currentYuv.convertTo(result.residual, CV_MAKETYPE(CV_16S, current.channels()));
+    workingFrame.convertTo(result.residual, CV_MAKETYPE(CV_16S, workingFrame.channels()));
     return result;
   }
 
   // extract Y channel of previous frame
   std::vector<cv::Mat> prevChannels;
   cv::split(m_previousFrame, prevChannels);
-
-  cv::Mat& prevY = prevChannels[0];
+  cv::Mat &prevY = prevChannels[0];
 
   // loop over macro blocks
-  result.residual = cv::Mat::zeros(currentYuv.size(), CV_MAKETYPE(CV_16S, current.channels()));
+  result.residual = cv::Mat::zeros(workingFrame.size(), CV_MAKETYPE(CV_16S, workingFrame.channels()));
   result.vectors.clear();
 
-  for (int y = 0; y <= currentYuv.rows - m_blockSize; y += m_blockSize)
+  for (int y = 0; y <= workingFrame.rows - m_blockSize; y += m_blockSize)
   {
-    for (int x = 0; x <= currentYuv.cols - m_blockSize; x += m_blockSize)
+    for (int x = 0; x <= workingFrame.cols - m_blockSize; x += m_blockSize)
     {
       cv::Rect blockRect(x, y, m_blockSize, m_blockSize);
-      cv::Mat currentBlock = currentYuv(blockRect);
+      cv::Mat currentBlock = workingFrame(blockRect);
+
       cv::Mat currentYBlock = currentY(blockRect);
 
       MotionVector mv = findBestMV(currentYBlock, prevY, x, y);
@@ -74,7 +81,7 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
       residualBlock.copyTo(result.residual(blockRect));
     }
   }
-  currentYuv.copyTo(m_previousFrame);
+  workingFrame.copyTo(m_previousFrame);
   return result;
 }
 
@@ -120,8 +127,13 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
   // update previous frame for next round
   decodedFrameYuv.copyTo(m_previousFrame);
 
+  // cropp down to acutal size
+    // padd out input to multiple of block size
+
+  cv::Mat croppedFrame = decodedFrameYuv(cv::Rect(0,0,m_width, m_height));
+
   cv::Mat outputBGR;
-  cv::cvtColor(decodedFrameYuv, outputBGR, cv::COLOR_YCrCb2BGR);
+  cv::cvtColor(croppedFrame, outputBGR, cv::COLOR_YCrCb2BGR);
 
   return outputBGR;
 }
@@ -165,7 +177,7 @@ MotionVector SimpleCodec::findBestMV(const cv::Mat &currentBlock, const cv::Mat 
       cv::Rect refRect(refX, refY, m_blockSize, m_blockSize);
       cv::Mat refBlock = reference(refRect);
 
-      // 2. Calculate SAD (Sum of Absolute Differences)
+      // Calculate SAD (Sum of Absolute Differences)
       // norm(A, B, NORM_L1) is equivalent to sum(abs(A - B))
       double sad = cv::norm(currentBlock, refBlock, cv::NORM_L1);
 
