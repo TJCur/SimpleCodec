@@ -1,9 +1,10 @@
 #include "SimpleCodec.hpp"
 
-SimpleCodec::SimpleCodec(int threshold, int blocksize, int searchRange)
+SimpleCodec::SimpleCodec(int threshold, int blocksize, int searchRange, int residualQuantization)
     : m_threshold(threshold),
       m_blockSize(blocksize),
-      m_searchRange(searchRange)
+      m_searchRange(searchRange),
+      m_residualQuantization(residualQuantization)
 {
 }
 
@@ -43,6 +44,13 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
       // calculate residual against best match block
       cv::Mat residualBlock;
       cv::subtract(currentBlock, bestMatchBlock, residualBlock, cv::noArray(), CV_16S);
+
+      // quantization residual block for better compression
+      // 1. Divide and truncate (This forces values between -255 and 255 to become 0, Qf, or -Qf)
+      residualBlock.convertTo(residualBlock, CV_16S, 1.0 / m_residualQuantization);
+
+      // 2. Multiply back to original scale
+      residualBlock *= m_residualQuantization;
 
       // paste residual into the full residual map
       residualBlock.copyTo(result.residual(blockRect));

@@ -21,7 +21,12 @@ struct EncodedResult
 class SimpleCodec
 {
 public:
-  SimpleCodec(int threshold = 5, int blocksize = 16, int searchRange = 4); // Constructor
+  SimpleCodec(
+    int threshold = 5, 
+    int blocksize = 16, 
+    int searchRange = 4,
+    int residualQuantization = 50
+  ); // Constructor
   ~SimpleCodec();                                                          // Destructor
 
   /**
@@ -71,6 +76,7 @@ private:
   int m_threshold;
   int m_blockSize;
   int m_searchRange;
+  int m_residualQuantization;
 };
 
 #endif // SIMPLE_CODEC_HPP
