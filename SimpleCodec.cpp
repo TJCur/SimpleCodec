@@ -10,89 +10,237 @@ SimpleCodec::SimpleCodec(int threshold, int blocksize, int searchRange, int resi
 
 SimpleCodec::~SimpleCodec() {}
 
+bool SimpleCodec::prepareFrameForEncoding(cv::Mat &frame)
+{
+  if (frame.empty())
+  {
+    std::cerr << "Error: Input frame is empty." << std::endl;
+    return false;
+  }
+
+  try
+  {
+    // convert to YUV
+    cv::cvtColor(frame, frame, cv::COLOR_BGR2YCrCb);
+
+    // padd out input to multiple of block size
+    int padBottom = (m_blockSize - (frame.size().height % m_blockSize)) % m_blockSize;
+    int padRight = (m_blockSize - (frame.size().width % m_blockSize)) % m_blockSize;
+    cv::copyMakeBorder(frame, frame, 0, padBottom, 0, padRight, cv::BORDER_REPLICATE);
+  }
+  catch (const cv::Exception &e)
+  {
+    std::cerr << "OpenCV Exception in encodePFrame: " << e.what() << std::endl;
+    return false;
+  }
+
+  return true;
+}
+
+bool SimpleCodec::encodeIFrame(const cv::Mat &frame, cv::Mat &result)
+{
+  if (frame.empty())
+  {
+    return false;
+  }
+
+  try
+  {
+    frame.copyTo(m_previousFrame);
+    frame.convertTo(result, CV_MAKETYPE(CV_16S, frame.channels()));
+    return true;
+  }
+  catch (const cv::Exception &e)
+  {
+    std::cerr << "OpenCV Error in encodeIFrame: " << e.what() << std::endl;
+    return false;
+  }
+}
+
+bool SimpleCodec::encodePFrame(const cv::Mat &frame, EncodedResult &result)
+{
+  if (frame.empty())
+  {
+    std::cerr << "Error: Input frame is empty." << std::endl;
+    return false;
+  }
+
+  if (m_previousFrame.empty() || frame.size() != m_previousFrame.size())
+  {
+    std::cerr << "Error: Reference frame missing or size mismatch." << std::endl;
+    return false;
+  }
+
+  try
+  {
+
+    // extract Y channel of previous frame
+    std::vector<cv::Mat> prevChannels;
+    cv::split(m_previousFrame, prevChannels);
+    cv::Mat &prevY = prevChannels[0];
+
+    std::vector<cv::Mat> channels;
+    cv::split(frame, channels);
+    cv::Mat &currentY = channels[0];
+
+    // loop over macro blocks
+    result.residual = cv::Mat::zeros(frame.size(), CV_MAKETYPE(CV_16S, frame.channels()));
+    result.vectors.clear();
+    cv::Mat renconstructedFrame = cv::Mat::zeros(frame.size(), CV_MAKETYPE(CV_8U, frame.channels()));
+
+    for (int y = 0; y <= frame.rows - m_blockSize; y += m_blockSize)
+    {
+      for (int x = 0; x <= frame.cols - m_blockSize; x += m_blockSize)
+      {
+        cv::Rect blockRect(x, y, m_blockSize, m_blockSize);
+
+        if ((blockRect & cv::Rect(0, 0, frame.cols, frame.rows)) != blockRect)
+          continue;
+
+        cv::Mat currentBlock = frame(blockRect);
+        cv::Mat currentYBlock = currentY(blockRect);
+
+        MotionVector mv = findBestMotionVector(currentYBlock, prevY, x, y);
+        result.vectors.push_back(mv);
+
+        // used motion vector to select best match block...
+        cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
+        cv::Mat bestMatchBlock = m_previousFrame(refRect);
+
+        // calculate residual against best match block
+        cv::Mat residualBlock;
+        calculateResidual(currentBlock, bestMatchBlock, residualBlock);
+
+        residualBlock.copyTo(result.residual(blockRect));
+
+        // stop drifting the m_previous frame has to be what the decode process will see to
+        cv::Mat reconBlock;
+        reconstructBlock(bestMatchBlock, residualBlock, reconBlock);
+
+        reconBlock.copyTo(renconstructedFrame(blockRect)); // Update the reference
+      }
+    }
+
+    renconstructedFrame.copyTo(m_previousFrame);
+    return true;
+  }
+  catch (const cv::Exception &e)
+  {
+    std::cerr << "OpenCV Exception in encodePFrame: " << e.what() << std::endl;
+    return false;
+  }
+  catch (const std::exception &e)
+  {
+    std::cerr << "Standard Exception in encodePFrame: " << e.what() << std::endl;
+    return false;
+  }
+}
+
+bool SimpleCodec::calculateResidual(const cv::Mat &currentBlock, const cv::Mat &bestMatchBlock, cv::Mat &resultingResidual)
+{
+  if (currentBlock.empty() || bestMatchBlock.empty())
+  {
+    std::cerr << "Error: One or more input blocks are empty." << std::endl;
+    return false;
+  }
+
+  if (currentBlock.size() != bestMatchBlock.size() ||
+      currentBlock.channels() != bestMatchBlock.channels())
+  {
+    std::cerr << "Error: Block dimension or channel mismatch." << std::endl;
+    return false;
+  }
+
+  try
+  {
+    cv::subtract(currentBlock, bestMatchBlock, resultingResidual, cv::noArray(), CV_16S);
+
+    // Clamp the residual to [-255, 255]
+    cv::threshold(resultingResidual, resultingResidual, 255, 255, cv::THRESH_TRUNC);
+    cv::threshold(resultingResidual, resultingResidual, -255, -255, cv::THRESH_TOZERO_INV);
+
+    quantizeResidual(resultingResidual);
+
+    return true;
+  }
+  catch (const cv::Exception &e)
+  {
+    std::cerr << "OpenCV Exception in calculateResidual: " << e.what() << std::endl;
+    return false;
+  }
+}
+
+bool SimpleCodec::quantizeResidual(cv::Mat &residualBlock)
+{
+  if (residualBlock.empty() || m_residualQuantization <= 0)
+  {
+    std::cerr << "Error: residualBlock is empty or quantization factor is invalid." << std::endl;
+  }
+
+  try
+  {
+    if (m_residualQuantization > 0)
+    {
+      residualBlock /= m_residualQuantization;
+      residualBlock *= m_residualQuantization;
+    }
+    return true;
+  }
+  catch (const std::exception &e)
+  {
+    std::cerr << "Standard Exception in quantizeResidual: " << e.what() << std::endl;
+    return false;
+  }
+}
+
+bool SimpleCodec::reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat &residualBlock, cv::Mat &result)
+{
+  if (bestMatchBlock.empty() || residualBlock.empty())
+  {
+    std::cerr << "Error: One or more input blocks are empty." << std::endl;
+    return false;
+  }
+
+  if (bestMatchBlock.size() != residualBlock.size() ||
+      bestMatchBlock.channels() != residualBlock.channels())
+  {
+    std::cerr << "Error: Block dimension or channel mismatch." << std::endl;
+    return false;
+  }
+
+  try
+  {
+    cv::Mat bestMatch16, recon16;
+    bestMatchBlock.convertTo(bestMatch16, CV_16S); // Move to 16-bit for safe math
+    cv::add(bestMatch16, residualBlock, recon16);
+    recon16.convertTo(result, CV_8U); // Clamp back to 0-255 range
+    return true;
+  }
+  catch (const cv::Exception &e)
+  {
+    std::cerr << "OpenCV Exception in reconstructBlock: " << e.what() << std::endl;
+    return false;
+  }
+}
+
 EncodedResult SimpleCodec::encode(const cv::Mat &current)
 {
   EncodedResult result;
   cv::Mat workingFrame;
+  workingFrame = current.clone();
 
-  // convert to YUV
-  cv::cvtColor(current, workingFrame, cv::COLOR_BGR2YCrCb);
-
-  // padd out input to multiple of block size
-  int padBottom = (m_blockSize - (workingFrame.size().height % m_blockSize)) % m_blockSize;
-  int padRight = (m_blockSize - (workingFrame.size().width % m_blockSize)) % m_blockSize;
-
-  // padd out to make multiple of block size
-  cv::copyMakeBorder(workingFrame, workingFrame, 0, padBottom, 0, padRight, cv::BORDER_REPLICATE);
-
-  std::vector<cv::Mat> channels;
-  cv::split(workingFrame, channels);
-
-  cv::Mat &currentY = channels[0];
+  prepareFrameForEncoding(workingFrame);
 
   if (m_previousFrame.empty())
   {
-    // first residual is effectively the I-frame.
-    workingFrame.copyTo(m_previousFrame); // for first frame just save the frame and move on
-
-    std::cout << "first frame type and channels and size: " << workingFrame.type() << " " << workingFrame.channels() << " " << workingFrame.size() << std::endl;
-
-    workingFrame.convertTo(result.residual, CV_MAKETYPE(CV_16S, workingFrame.channels()));
-    return result;
+    // std::cout << "first frame type and channels and size: " << workingFrame.type() << " " << workingFrame.channels() << " " << workingFrame.size() << std::endl;
+    encodeIFrame(workingFrame, result.residual);
   }
-
-  // extract Y channel of previous frame
-  std::vector<cv::Mat> prevChannels;
-  cv::split(m_previousFrame, prevChannels);
-  cv::Mat &prevY = prevChannels[0];
-
-  // loop over macro blocks
-  result.residual = cv::Mat::zeros(workingFrame.size(), CV_MAKETYPE(CV_16S, workingFrame.channels()));
-  result.vectors.clear();
-
-  cv::Mat renconstructedFrame = cv::Mat::zeros(workingFrame.size(), CV_MAKETYPE(CV_8U, workingFrame.channels()));
-
-  for (int y = 0; y <= workingFrame.rows - m_blockSize; y += m_blockSize)
+  else
   {
-    for (int x = 0; x <= workingFrame.cols - m_blockSize; x += m_blockSize)
-    {
-      cv::Rect blockRect(x, y, m_blockSize, m_blockSize);
-      cv::Mat currentBlock = workingFrame(blockRect);
-
-      cv::Mat currentYBlock = currentY(blockRect);
-
-      MotionVector mv = findBestMV(currentYBlock, prevY, x, y);
-      result.vectors.push_back(mv);
-
-      // used motion vector to select best match block...
-      cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
-      cv::Mat bestMatchBlock = m_previousFrame(refRect);
-
-      // calculate residual against best match block
-      cv::Mat residualBlock;
-      cv::subtract(currentBlock, bestMatchBlock, residualBlock, cv::noArray(), CV_16S);
-
-      // After multiplying back by m_residualQuantization
-      // Clamp the residual to [-255, 255]
-      cv::threshold(residualBlock, residualBlock, 255, 255, cv::THRESH_TRUNC);
-      cv::threshold(residualBlock, residualBlock, -255, -255, cv::THRESH_TOZERO_INV);
-
-      residualBlock /= m_residualQuantization;
-      residualBlock *= m_residualQuantization;
-
-      residualBlock.copyTo(result.residual(blockRect));
-
-      // stop drifting the m_previous frame has to be what the decode process will see to
-      // cv::Mat reconBlock;
-      cv::Mat bestMatch16, recon16, recon8;
-      bestMatchBlock.convertTo(bestMatch16, CV_16S); // Move to 16-bit for safe math
-      cv::add(bestMatch16, residualBlock, recon16);
-      recon16.convertTo(recon8, CV_8U);       // Clamp back to 0-255 range
-      recon8.copyTo(renconstructedFrame(blockRect)); // Update the reference
-    }
+    encodePFrame(workingFrame, result);
   }
-  // working frame has been rewrittin with the results of the best match from the motion vector plus the residuals quantized
-  renconstructedFrame.copyTo(m_previousFrame);
+
   return result;
 }
 
@@ -124,20 +272,12 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
       cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
       cv::Mat refBlock = m_previousFrame(refRect);
 
-      cv::Mat refBlock16;
-      refBlock.convertTo(refBlock16, CV_16S);
-
-      // extract residual block from residual map
       cv::Mat residualBlock = result.residual(blockRect);
 
-      cv::Mat reconBlock16;
-      cv::add(refBlock16, residualBlock, reconBlock16, cv::noArray(), CV_16S);
-
-      cv::Mat reconBlock8;
-      reconBlock16.convertTo(reconBlock8, CV_8U);
-
+      cv::Mat reconBlock;
+      reconstructBlock(refBlock, residualBlock, reconBlock);
       // paste reconstructed block into final frame
-      reconBlock8.copyTo(decodedFrameYuv(blockRect));
+      reconBlock.copyTo(decodedFrameYuv(blockRect));
     }
   }
 
@@ -169,7 +309,7 @@ void SimpleCodec::reset()
   m_previousFrame.release(); // Clears the memory
 }
 
-MotionVector SimpleCodec::findBestMV(const cv::Mat &currentBlock, const cv::Mat &reference, int centerX, int centerY)
+MotionVector SimpleCodec::findBestMotionVector(const cv::Mat &currentBlock, const cv::Mat &reference, int centerX, int centerY)
 {
   MotionVector bestMV = {0, 0};
   double minSAD = std::numeric_limits<double>::max();

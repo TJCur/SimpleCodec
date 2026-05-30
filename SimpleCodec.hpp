@@ -56,7 +56,7 @@ public:
    * @param centerY The y-coordinate of the block in the current frame.
    * @return MotionVector The dx and dy offsets that minimize SAD.
    */
-  MotionVector findBestMV(const cv::Mat &currentBlock, const cv::Mat &reference, int centerX, int centerY);
+  MotionVector findBestMotionVector(const cv::Mat &currentBlock, const cv::Mat &reference, int centerX, int centerY);
 
   /**
    * @brief Reconstructs an 8-bit frame from a residual map and motion vectors.
@@ -87,6 +87,66 @@ private:
   int m_residualQuantization;
   int m_width;
   int m_height;
+
+  /**
+   * @brief Prepares the input BGR frame for encoding by converting to YCrCb and padding.
+   * @details Converts the input to the YCrCb color space and pads the dimensions 
+   * to be a multiple of the codec's block size using border replication.
+   * @param frame Input BGR frame, modified in-place to YCrCb with padding.
+   * @return true if preparation succeeded, false if frame is empty.
+   */
+  bool prepareFrameForEncoding(cv::Mat &frame);
+
+  /**
+   * @brief Encodes the initial frame of a sequence as an I-Frame (Intra-coded).
+   * @details Stores the frame as the reference for future P-Frames and converts 
+   * the raw image data to a 16-bit signed residual format.
+   * @param frame The prepared YCrCb frame.
+   * @param result Output Mat containing the I-Frame data in CV_16S format.
+   * @return true if encoding succeeded, false on memory or conversion error.
+   */
+  bool encodeIFrame(const cv::Mat &frame, cv::Mat &result);
+
+  /**
+   * @brief Encodes a subsequent frame using motion compensation (Inter-coded).
+   * @details Performs block-matching against the reference frame, calculates 
+   * motion vectors, and generates a quantized residual map.
+   * @param frame The current prepared YCrCb frame.
+   * @param result EncodedResult struct containing motion vectors and the residual map.
+   * @return true if success, false if no reference frame exists or dimensions mismatch.
+   */
+  bool encodePFrame(const cv::Mat &frame, EncodedResult &result);
+
+  /**
+   * @brief Calculates the pixel-wise difference between two blocks.
+   * @details Computes (currentBlock - bestMatchBlock) using 16-bit signed math 
+   * to prevent underflow/overflow.
+   * @param currentBlock The block from the current frame (CV_8U).
+   * @param bestMatchBlock The block from the reference frame (CV_8U).
+   * @param resultingResidual Output block containing the difference (CV_16S).
+   * @return true if blocks match in size/channels and subtraction succeeds.
+   */
+  bool calculateResidual(const cv::Mat &currentBlock, const cv::Mat &bestMatchBlock, cv::Mat &resultingResidual);
+
+  /**
+   * @brief Applies quantization residual block using m_residualQuantization.
+   * @details Performs lossy compression by dividing and then multiplying by 
+   * m_residualQuantization. This simulates the information loss of the codec.
+   * @param residualBlock The 16-bit residual data to be modified in-place.
+   * @return true if quantization was applied, false if block is empty or quantization is 0.
+   */
+  bool quantizeResidual(cv::Mat &residualBlock);
+
+  /**
+   * @brief Reconstructs a block by combining a reference block and a residual.
+   * @details Adds the residual back to the reference and uses saturate casting 
+   * to clamp the final pixel values back to the [0, 255] range.
+   * @param bestMatchBlock The reference block (CV_8U).
+   * @param residualBlock The residual block (CV_16S).
+   * @param result Output reconstructed block (CV_8U).
+   * @return true if inputs are valid and match in dimensions/channels.
+   */
+  bool reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat &residualBlock, cv::Mat &result);
 };
 
 #endif // SIMPLE_CODEC_HPP
