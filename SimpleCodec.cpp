@@ -79,8 +79,17 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
 
       // paste residual into the full residual map
       residualBlock.copyTo(result.residual(blockRect));
+
+      // stop drifting the m_previous frame has to be what the decode process will see to
+      // cv::Mat reconBlock;
+      cv::Mat bestMatch16, recon16, recon8;
+      bestMatchBlock.convertTo(bestMatch16, CV_16S); // Move to 16-bit for safe math
+      cv::add(bestMatch16, residualBlock, recon16);
+      recon16.convertTo(recon8, CV_8U);       // Clamp back to 0-255 range
+      recon8.copyTo(workingFrame(blockRect)); // Update the reference
     }
   }
+  // working frame has been rewrittin with the results of the best match from the motion vector plus the residuals quantized
   workingFrame.copyTo(m_previousFrame);
   return result;
 }
@@ -128,9 +137,9 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
   decodedFrameYuv.copyTo(m_previousFrame);
 
   // cropp down to acutal size
-    // padd out input to multiple of block size
+  // padd out input to multiple of block size
 
-  cv::Mat croppedFrame = decodedFrameYuv(cv::Rect(0,0,m_width, m_height));
+  cv::Mat croppedFrame = decodedFrameYuv(cv::Rect(0, 0, m_width, m_height));
 
   cv::Mat outputBGR;
   cv::cvtColor(croppedFrame, outputBGR, cv::COLOR_YCrCb2BGR);
