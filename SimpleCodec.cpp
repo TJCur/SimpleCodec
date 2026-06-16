@@ -309,8 +309,6 @@ cv::Mat SimpleCodec::getVisualResidual(const cv::Mat &residual)
   return visual;
 }
 
-int SimpleCodec::getBlockSize() { return m_blockSize; }
-
 void SimpleCodec::reset()
 {
   m_previousFrame.release(); // Clears the memory

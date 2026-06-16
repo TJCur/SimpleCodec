@@ -72,7 +72,7 @@ public:
   cv::Mat getVisualResidual(const cv::Mat &residual);
 
   /** @brief Returns the current macroblock size. */
-  int getBlockSize();
+  int getBlockSize() { return m_blockSize; };
 
   /** @brief Clears internal frame state. Call this before starting a new video. */
   void reset();
