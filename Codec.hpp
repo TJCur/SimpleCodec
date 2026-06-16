@@ -85,14 +85,18 @@ private:
   int m_width;
   int m_height;
 
+  cv::Mat m_yuvFrame;
+  cv::Mat m_paddedFrame;
+
   /**
    * @brief Prepares the input BGR frame for encoding by converting to YCrCb and padding.
    * @details Converts the input to the YCrCb color space and pads the dimensions 
    * to be a multiple of the codec's block size using border replication.
-   * @param frame Input BGR frame, modified in-place to YCrCb with padding.
+   * @param input Input BGR frame
+   * @param output reference of cv::Mat where the result will be stored
    * @return true if preparation succeeded, false if frame is empty.
    */
-  bool prepareFrameForEncoding(cv::Mat &frame);
+  bool prepareFrameForEncoding(const cv::Mat &input, cv::Mat &output);
 
   /**
    * @brief Encodes the initial frame of a sequence as an I-Frame (Intra-coded).

@@ -9,9 +9,9 @@ SimpleCodec::SimpleCodec(int blocksize, int searchRange, int residualQuantizatio
 
 SimpleCodec::~SimpleCodec() {}
 
-bool SimpleCodec::prepareFrameForEncoding(cv::Mat &frame)
+bool SimpleCodec::prepareFrameForEncoding(const cv::Mat &input, cv::Mat &output)
 {
-  if (frame.empty())
+  if (input.empty())
   {
     std::cerr << "Error: Input frame is empty." << std::endl;
     return false;
@@ -20,12 +20,12 @@ bool SimpleCodec::prepareFrameForEncoding(cv::Mat &frame)
   try
   {
     // convert to YUV
-    cv::cvtColor(frame, frame, cv::COLOR_BGR2YCrCb);
+    cv::cvtColor(input, m_yuvFrame, cv::COLOR_BGR2YCrCb);
 
     // padd out input to multiple of block size
-    int padBottom = (m_blockSize - (frame.size().height % m_blockSize)) % m_blockSize;
-    int padRight = (m_blockSize - (frame.size().width % m_blockSize)) % m_blockSize;
-    cv::copyMakeBorder(frame, frame, 0, padBottom, 0, padRight, cv::BORDER_REPLICATE);
+    int padBottom = (m_blockSize - (m_yuvFrame.size().height % m_blockSize)) % m_blockSize;
+    int padRight = (m_blockSize - (m_yuvFrame.size().width % m_blockSize)) % m_blockSize;
+    cv::copyMakeBorder(m_yuvFrame, output, 0, padBottom, 0, padRight, cv::BORDER_REPLICATE);
   }
   catch (const cv::Exception &e)
   {
@@ -233,19 +233,19 @@ bool SimpleCodec::reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat 
 EncodedResult SimpleCodec::encode(const cv::Mat &current)
 {
   EncodedResult result;
-  cv::Mat workingFrame;
-  workingFrame = current.clone();
 
-  prepareFrameForEncoding(workingFrame);
+  if (!prepareFrameForEncoding(current, m_paddedFrame)){
+    return result;
+  }
 
   if (m_previousFrame.empty())
   {
     // std::cout << "first frame type and channels and size: " << workingFrame.type() << " " << workingFrame.channels() << " " << workingFrame.size() << std::endl;
-    encodeIFrame(workingFrame, result.residual);
+    encodeIFrame(m_paddedFrame, result.residual);
   }
   else
   {
-    encodePFrame(workingFrame, result);
+    encodePFrame(m_paddedFrame, result);
   }
 
   return result;
