@@ -74,19 +74,25 @@ bool SimpleCodec::encodePFrame(const cv::Mat &frame, EncodedResult &result)
   {
 
     // extract Y channel of previous frame
-    std::vector<cv::Mat> prevChannels;
-    cv::split(m_previousFrame, prevChannels);
-    cv::Mat &prevY = prevChannels[0];
+    cv::extractChannel(m_previousFrame, m_prevY, 0); // 0 is the Y channel
+    cv::extractChannel(frame, m_currentY, 0);
 
-    std::vector<cv::Mat> channels;
-    cv::split(frame, channels);
-    cv::Mat &currentY = channels[0];
+    if (result.residual.size() != frame.size() || result.residual.type() != CV_MAKETYPE(CV_16S, frame.channels()))
+    {
+      result.residual = cv::Mat::zeros(frame.size(), CV_MAKETYPE(CV_16S, frame.channels()));
+      m_reconstructedFrame = cv::Mat::zeros(frame.size(), CV_MAKETYPE(CV_8U, frame.channels()));
+    }
+    else
+    {
+      result.residual.setTo(0);
+      m_reconstructedFrame.setTo(0);
+    }
+
+    int estimatedBlocks = (frame.rows / m_blockSize) * (frame.cols / m_blockSize);
+    result.motion_vectors.clear();
+    result.motion_vectors.reserve(estimatedBlocks);
 
     // loop over macro blocks
-    result.residual = cv::Mat::zeros(frame.size(), CV_MAKETYPE(CV_16S, frame.channels()));
-    result.motion_vectors.clear();
-    cv::Mat renconstructedFrame = cv::Mat::zeros(frame.size(), CV_MAKETYPE(CV_8U, frame.channels()));
-
     for (int y = 0; y <= frame.rows - m_blockSize; y += m_blockSize)
     {
       for (int x = 0; x <= frame.cols - m_blockSize; x += m_blockSize)
@@ -97,9 +103,9 @@ bool SimpleCodec::encodePFrame(const cv::Mat &frame, EncodedResult &result)
           continue;
 
         cv::Mat currentBlock = frame(blockRect);
-        cv::Mat currentYBlock = currentY(blockRect);
+        cv::Mat currentYBlock = m_currentY(blockRect);
 
-        MotionVector mv = findBestMotionVector(currentYBlock, prevY, x, y);
+        MotionVector mv = findBestMotionVector(currentYBlock, m_prevY, x, y);
         result.motion_vectors.push_back(mv);
 
         // used motion vector to select best match block...
@@ -111,14 +117,13 @@ bool SimpleCodec::encodePFrame(const cv::Mat &frame, EncodedResult &result)
         calculateResidual(currentBlock, bestMatchBlock, residualBlock);
 
         // stop drifting the m_previous frame has to be what the decode process will see to
-        cv::Mat reconBlock;
-        reconstructBlock(bestMatchBlock, residualBlock, reconBlock);
+        reconstructBlock(bestMatchBlock, residualBlock, m_reconBlock);
 
-        reconBlock.copyTo(renconstructedFrame(blockRect)); // Update the reference
+        m_reconBlock.copyTo(m_reconstructedFrame(blockRect)); // Update the reference
       }
     }
 
-    renconstructedFrame.copyTo(m_previousFrame);
+    m_reconstructedFrame.copyTo(m_previousFrame);
     return true;
   }
   catch (const cv::Exception &e)
@@ -189,7 +194,6 @@ bool SimpleCodec::quantizeResidual(cv::Mat &residualBlock)
 
       cv::divide(residualBlock, m_residualQuantization, residualBlock);
       residualBlock *= m_residualQuantization;
-      
     }
     return true;
   }
@@ -217,10 +221,9 @@ bool SimpleCodec::reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat 
 
   try
   {
-    cv::Mat bestMatch16, recon16;
-    bestMatchBlock.convertTo(bestMatch16, CV_16S); // Move to 16-bit for safe math
-    cv::add(bestMatch16, residualBlock, recon16);
-    recon16.convertTo(result, CV_8U); // Clamp back to 0-255 range
+    bestMatchBlock.convertTo(m_bestMatch16, CV_16S); // Move to 16-bit for safe math
+    cv::add(m_bestMatch16, residualBlock, m_recon16);
+    m_recon16.convertTo(result, CV_8U); // Clamp back to 0-255 range
     return true;
   }
   catch (const cv::Exception &e)
@@ -234,7 +237,8 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
 {
   EncodedResult result;
 
-  if (!prepareFrameForEncoding(current, m_paddedFrame)){
+  if (!prepareFrameForEncoding(current, m_paddedFrame))
+  {
     return result;
   }
 
@@ -290,7 +294,7 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
 
   // update previous frame for next round
   decodedFrameYuv.copyTo(m_previousFrame);
-  
+
   // crop out padding
   cv::Mat croppedFrame = decodedFrameYuv(cv::Rect(0, 0, m_width, m_height));
 
@@ -335,11 +339,11 @@ MotionVector SimpleCodec::findBestMotionVector(const cv::Mat &currentBlock, cons
 
       // make a cv:Mat of the refr
       cv::Rect refRect(refX, refY, m_blockSize, m_blockSize);
-      cv::Mat refBlock = reference(refRect);
+      m_refBlock = reference(refRect);
 
       // Calculate SAD (Sum of Absolute Differences)
       // norm(A, B, NORM_L1) is equivalent to sum(abs(A - B))
-      double sad = cv::norm(currentBlock, refBlock, cv::NORM_L1);
+      double sad = cv::norm(currentBlock, m_refBlock, cv::NORM_L1);
 
       if (sad < minSAD)
       {

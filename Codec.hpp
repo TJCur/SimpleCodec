@@ -88,6 +88,20 @@ private:
   cv::Mat m_yuvFrame;
   cv::Mat m_paddedFrame;
 
+  // used in encodePframe
+  cv::Mat m_reconBlock;
+  cv::Mat m_reconstructedFrame;
+  cv::Mat m_prevY;
+  cv::Mat m_currentY;
+
+  // used in decode
+  cv::Mat m_bestMatch16;
+  cv::Mat m_recon16;
+
+  // used in findBestMotionVector
+  cv::Mat m_refBlock;
+
+
   /**
    * @brief Prepares the input BGR frame for encoding by converting to YCrCb and padding.
    * @details Converts the input to the YCrCb color space and pads the dimensions 
