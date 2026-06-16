@@ -58,19 +58,19 @@ public:
   bool readFrame(EncodedResult &frame);
 
   /** @brief Returns frame width of the file that is currently opened. */
-  int getWidth();
+  int getWidth() { return m_width; }
 
   /** @brief Returns frame height of the file that is currently opened. */
-  int getHeight();
+  int getHeight() { return m_height; }
 
   /** @brief Returns the total number of frames detected in the file header. */
-  int getFrameCount();
+  int getFrameCount() { return m_frameCount; }
 
   /** @brief Returns the intended playback speed (FPS). */
-  float getFps();
+  float getFps() { return m_fps; }
 
   /** @brief Returns the macroblock size read from the file header. */
-  int getBlockSize();
+  int getBlockSize() { return m_blockSize; }
 
   /**
    * @brief Finalizes the file.
