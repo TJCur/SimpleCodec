@@ -22,14 +22,12 @@ class SimpleCodec
 {
 public:
   SimpleCodec(
-    int threshold = 5, 
     int blocksize = 16, 
     int searchRange = 4,
     int residualQuantization = 5
   ); // Constructor
   ~SimpleCodec();                                                          // Destructor
 
-  SimpleCodec& setThreshold(int t) { m_threshold = t; return *this; }
   SimpleCodec& setBlockSize(int b) { m_blockSize = b; return *this; }
   SimpleCodec& setSearchRange(int r) { m_searchRange = r; return *this; }
   SimpleCodec& setResidualQuantization(int q) { m_residualQuantization = q; return *this; }
@@ -81,7 +79,6 @@ public:
 
 private:
   cv::Mat m_previousFrame; // stores previous frame for frame by frame calcualtaions
-  int m_threshold;
   int m_blockSize;
   int m_searchRange;
   int m_residualQuantization;

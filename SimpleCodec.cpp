@@ -1,8 +1,7 @@
 #include "SimpleCodec.hpp"
 
-SimpleCodec::SimpleCodec(int threshold, int blocksize, int searchRange, int residualQuantization)
-    : m_threshold(threshold),
-      m_blockSize(blocksize),
+SimpleCodec::SimpleCodec(int blocksize, int searchRange, int residualQuantization)
+    : m_blockSize(blocksize),
       m_searchRange(searchRange),
       m_residualQuantization(residualQuantization)
 {
