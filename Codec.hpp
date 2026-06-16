@@ -1,5 +1,5 @@
-#ifndef SIMPLE_CODEC_HPP
-#define SIMPLE_CODEC_HPP
+#ifndef CODEC_HPP
+#define CODEC_HPP
 
 #include <opencv2/opencv.hpp>
 

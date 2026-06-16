@@ -1,4 +1,4 @@
-#include "SimpleCodec.hpp"
+#include "Codec.hpp"
 
 SimpleCodec::SimpleCodec(int blocksize, int searchRange, int residualQuantization)
     : m_blockSize(blocksize),
@@ -290,10 +290,8 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
 
   // update previous frame for next round
   decodedFrameYuv.copyTo(m_previousFrame);
-
-  // cropp down to acutal size
-  // padd out input to multiple of block size
-
+  
+  // crop out padding
   cv::Mat croppedFrame = decodedFrameYuv(cv::Rect(0, 0, m_width, m_height));
 
   cv::Mat outputBGR;

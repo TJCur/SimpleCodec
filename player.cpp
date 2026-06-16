@@ -1,7 +1,7 @@
 #include <filesystem>
 
 #include "CodecIO.hpp"
-#include "SimpleCodec.hpp"
+#include "Codec.hpp"
 
 namespace fs = std::filesystem;
 
