@@ -23,10 +23,10 @@ class SimpleCodec
 public:
   SimpleCodec(
     int blocksize = 16, 
-    int searchRange = 4,
+    int searchRange = 8,
     int residualQuantization = 5
-  ); // Constructor
-  ~SimpleCodec();                                                          // Destructor
+  );
+  ~SimpleCodec();
 
   SimpleCodec& setBlockSize(int b) { m_blockSize = b; return *this; }
   SimpleCodec& setSearchRange(int r) { m_searchRange = r; return *this; }

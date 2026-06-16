@@ -244,7 +244,6 @@ EncodedResult SimpleCodec::encode(const cv::Mat &current)
 
   if (m_previousFrame.empty())
   {
-    // std::cout << "first frame type and channels and size: " << workingFrame.type() << " " << workingFrame.channels() << " " << workingFrame.size() << std::endl;
     encodeIFrame(m_paddedFrame, result.residual);
   }
   else
@@ -279,7 +278,7 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
 
       MotionVector mv = result.motion_vectors[vectorIdx++];
 
-      // find the reference blcok from the previous frame
+      // find the reference block from the previous frame
       cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
       cv::Mat refBlock = m_previousFrame(refRect);
 
@@ -287,6 +286,7 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
 
       cv::Mat reconBlock;
       reconstructBlock(refBlock, residualBlock, reconBlock);
+
       // paste reconstructed block into final frame
       reconBlock.copyTo(decodedFrameYuv(blockRect));
     }
@@ -313,7 +313,7 @@ cv::Mat SimpleCodec::getVisualResidual(const cv::Mat &residual)
 
 void SimpleCodec::reset()
 {
-  m_previousFrame.release(); // Clears the memory
+  m_previousFrame.release();
 }
 
 MotionVector SimpleCodec::findBestMotionVector(const cv::Mat &currentBlock, const cv::Mat &reference, int centerX, int centerY)
@@ -337,7 +337,6 @@ MotionVector SimpleCodec::findBestMotionVector(const cv::Mat &currentBlock, cons
         continue;
       }
 
-      // make a cv:Mat of the refr
       cv::Rect refRect(refX, refY, m_blockSize, m_blockSize);
       m_refBlock = reference(refRect);
 

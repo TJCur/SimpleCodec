@@ -20,19 +20,17 @@ bool CodecIO::openWrite(const std::string &filename, int width, int height, floa
   m_file.write(reinterpret_cast<char *>(&fps), sizeof(fps));
   m_file.write(reinterpret_cast<char *>(&blockSize), sizeof(blockSize));
   m_frameCountPos = m_file.tellp();
-  m_file.write(reinterpret_cast<char *>(&m_frameCount), sizeof(m_frameCount)); // handle frame count after??
+  m_file.write(reinterpret_cast<char *>(&m_frameCount), sizeof(m_frameCount)); // frame count handled on close
   return true;
 }
 
 void CodecIO::writeFrame(const EncodedResult &frame)
 {
 
-  // 1. Write the number of motion vectors
   uint32_t vectorCount = static_cast<uint32_t>(frame.motion_vectors.size());
   m_file.write(reinterpret_cast<char *>(&vectorCount), sizeof(vectorCount));
   m_frameCount++;
 
-  // 2. Write the motion vectors themselves
   if (vectorCount > 0)
   {
     m_file.write(reinterpret_cast<const char *>(frame.motion_vectors.data()),
@@ -49,14 +47,12 @@ void CodecIO::writeFrame(const EncodedResult &frame)
       compressedBuffer.size()
   );
 
-  // 3. Write the COMPRESSED size first, then the data
   m_file.write(reinterpret_cast<char*>(&compressedSize), sizeof(compressedSize));
   m_file.write(compressedBuffer.data(), compressedSize);
 }
 
 bool CodecIO::openRead(const std::string &filename)
 {
-  // Open with 'in' for reading and 'binary'
   m_file.open(filename, std::ios::in | std::ios::binary);
 
   if (!m_file.is_open())
@@ -69,7 +65,7 @@ bool CodecIO::openRead(const std::string &filename)
   m_file.read(reinterpret_cast<char *>(&m_blockSize), sizeof(m_blockSize));
   m_file.read(reinterpret_cast<char *>(&m_frameCount), sizeof(m_frameCount));
 
-  return m_file.good(); // Returns true if header was successfully read
+  return m_file.good();
 }
 
 bool CodecIO::readFrame(EncodedResult &result)
@@ -78,7 +74,6 @@ bool CodecIO::readFrame(EncodedResult &result)
   if (!m_file.read(reinterpret_cast<char *>(&numVectors), sizeof(numVectors)))
     return false;
 
-  // 1. Read Vectors
   result.motion_vectors.resize(numVectors);
   if (numVectors > 0)
   {
@@ -86,7 +81,7 @@ bool CodecIO::readFrame(EncodedResult &result)
                 numVectors * sizeof(MotionVector));
   }
 
-  // 2. Prepare and Read Residual
+  // Prepare and Read Residual
   int compressedSize = 0 ;
   if (!m_file.read(reinterpret_cast<char *>(&compressedSize), sizeof(compressedSize)))
     return false;
@@ -108,8 +103,7 @@ bool CodecIO::readFrame(EncodedResult &result)
     static_cast<int>(rawSize)
   );
 
-  if (decompressBytes < 0) // error decompression failed
-  { 
+  if (decompressBytes < 0) {
     return false;
   }
 

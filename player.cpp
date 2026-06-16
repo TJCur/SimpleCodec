@@ -13,7 +13,6 @@ void printUsage(const char *exeName)
 
 int main(int argc, char **argv)
 {
-  // Basic Argument Validation
   if (argc < 2)
   {
     printUsage(argv[0]);
@@ -35,7 +34,6 @@ int main(int argc, char **argv)
     outputPath = (p.parent_path() / p.stem()).string() + ".mp4";
   }
 
-  // File Verification
   if (!fs::exists(inputPath))
   {
     std::cerr << "Error: Input file does not exist: " << inputPath << std::endl;

@@ -33,7 +33,6 @@ int main(int argc, char **argv)
     return 0;
   }
 
-  // 1. Basic Argument Validation
   if (argc < 2)
   {
     printUsage(argv[0]);
@@ -74,7 +73,6 @@ int main(int argc, char **argv)
     outputPath = p.stem().string() + "_comp.myvid";
   }
 
-  // 3. File Verification
   if (!fs::exists(inputPath))
   {
     std::cerr << "Error: Input file does not exist: " << inputPath << std::endl;
@@ -101,7 +99,7 @@ int main(int argc, char **argv)
   // encoding
   CodecIO codecIO;
 
-  // 1. Get properties from the input video
+  // Get properties from the input video
   int frame_width = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_WIDTH));
   int frame_height = static_cast<int>(cap.get(cv::CAP_PROP_FRAME_HEIGHT));
   double fps = cap.get(cv::CAP_PROP_FPS);
@@ -117,7 +115,6 @@ int main(int argc, char **argv)
 
   std::clock_t start_time, end_time, acum_time = 0;
   long num_frames = 0;
-
 
   std::cout << "Encoding frames..." << std::endl;
   while (true)
