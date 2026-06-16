@@ -10,7 +10,7 @@ namespace fs = std::filesystem;
 void printUsage(const char *exeName)
 {
   std::cout << "Usage: " << exeName << " <input_path> [output_path]\n"
-            << "Example: " << exeName << " video.mp4 compressed.myvid\n";
+            << "Example: " << exeName << " video.mp4 compressed.myvid --blocksize=16 --quantization-factor=10 --search-range=8\n";
 }
 
 const std::string keys =
@@ -18,8 +18,8 @@ const std::string keys =
     "{@input         |<none>| input video path }"
     "{@output        |      | output myvid path }"
     "{blocksize bs    |16    | macroblock size (e.g. 8, 16, 32) }"
-    "{quant qf        |10    | residual quantization factor (1-255) }"
-    "{range sr        |8     | motion search range in pixels }";
+    "{quantization-factor qf        |10    | residual quantization factor (1-255) }"
+    "{search-range sr        |8     | motion search range in pixels }";
 
 int main(int argc, char **argv)
 {
@@ -47,14 +47,14 @@ int main(int argc, char **argv)
     int bs = parser.get<int>("blocksize");
     codec.setBlockSize(bs);
   }
-  if (parser.has("quant"))
+  if (parser.has("quantization-factor"))
   {
-    int qf = parser.get<int>("quant");
+    int qf = parser.get<int>("quantization-factor");
     codec.setResidualQuantization(qf);
   }
-  if (parser.has("range"))
+  if (parser.has("search-range"))
   {
-    int sr = parser.get<int>("range");
+    int sr = parser.get<int>("search-range");
     codec.setSearchRange(sr);
   }
 
