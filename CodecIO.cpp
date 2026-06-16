@@ -28,14 +28,14 @@ void CodecIO::writeFrame(const EncodedResult &frame)
 {
 
   // 1. Write the number of motion vectors
-  uint32_t vectorCount = static_cast<uint32_t>(frame.vectors.size());
+  uint32_t vectorCount = static_cast<uint32_t>(frame.motion_vectors.size());
   m_file.write(reinterpret_cast<char *>(&vectorCount), sizeof(vectorCount));
   m_frameCount++;
 
   // 2. Write the motion vectors themselves
   if (vectorCount > 0)
   {
-    m_file.write(reinterpret_cast<const char *>(frame.vectors.data()),
+    m_file.write(reinterpret_cast<const char *>(frame.motion_vectors.data()),
                  vectorCount * sizeof(MotionVector));
   }
 
@@ -79,10 +79,10 @@ bool CodecIO::readFrame(EncodedResult &result)
     return false;
 
   // 1. Read Vectors
-  result.vectors.resize(numVectors);
+  result.motion_vectors.resize(numVectors);
   if (numVectors > 0)
   {
-    m_file.read(reinterpret_cast<char *>(result.vectors.data()),
+    m_file.read(reinterpret_cast<char *>(result.motion_vectors.data()),
                 numVectors * sizeof(MotionVector));
   }
 

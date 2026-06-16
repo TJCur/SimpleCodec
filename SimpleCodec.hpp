@@ -12,7 +12,7 @@ struct MotionVector
 struct EncodedResult
 {
   cv::Mat residual;
-  std::vector<MotionVector> vectors;
+  std::vector<MotionVector> motion_vectors;
 };
 
 /**

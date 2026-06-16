@@ -84,7 +84,7 @@ bool SimpleCodec::encodePFrame(const cv::Mat &frame, EncodedResult &result)
 
     // loop over macro blocks
     result.residual = cv::Mat::zeros(frame.size(), CV_MAKETYPE(CV_16S, frame.channels()));
-    result.vectors.clear();
+    result.motion_vectors.clear();
     cv::Mat renconstructedFrame = cv::Mat::zeros(frame.size(), CV_MAKETYPE(CV_8U, frame.channels()));
 
     for (int y = 0; y <= frame.rows - m_blockSize; y += m_blockSize)
@@ -100,7 +100,7 @@ bool SimpleCodec::encodePFrame(const cv::Mat &frame, EncodedResult &result)
         cv::Mat currentYBlock = currentY(blockRect);
 
         MotionVector mv = findBestMotionVector(currentYBlock, prevY, x, y);
-        result.vectors.push_back(mv);
+        result.motion_vectors.push_back(mv);
 
         // used motion vector to select best match block...
         cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
@@ -273,7 +273,7 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
     {
       cv::Rect blockRect(x, y, m_blockSize, m_blockSize);
 
-      MotionVector mv = result.vectors[vectorIdx++];
+      MotionVector mv = result.motion_vectors[vectorIdx++];
 
       // find the reference blcok from the previous frame
       cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
