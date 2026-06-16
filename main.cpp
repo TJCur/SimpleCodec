@@ -1,6 +1,7 @@
 #include <opencv2/opencv.hpp>
 #include <filesystem>
 #include <iostream>
+#include <ctime>
 
 #include "Codec.hpp"
 #include "CodecIO.hpp"
@@ -114,6 +115,10 @@ int main(int argc, char **argv)
   EncodedResult currentResult;
   cv::Mat currentFrame;
 
+  std::clock_t start_time, end_time, acum_time = 0;
+  long num_frames = 0;
+
+
   std::cout << "Encoding frames..." << std::endl;
   while (true)
   {
@@ -123,11 +128,20 @@ int main(int argc, char **argv)
       break;
     }
 
+    start_time = std::clock();
+    
     currentResult = codec.encode(currentFrame);
+    
+    end_time = std::clock();
+    acum_time += (end_time-start_time);
+    num_frames++;
+
     codecIO.writeFrame(currentResult);
   }
   codecIO.close();
   std::cout << "Success! File saved to " << outputPath << std::endl;
+
+  std::cout << "Average per frame encoding time (ticks): " << acum_time/num_frames << std::endl;
 
   return 0;
 }
