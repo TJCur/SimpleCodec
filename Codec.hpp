@@ -2,6 +2,8 @@
 #define CODEC_HPP
 
 #include <opencv2/opencv.hpp>
+#include <thread>
+#include <vector>
 
 struct MotionVector
 {
@@ -159,9 +161,11 @@ private:
    * @param bestMatchBlock The reference block (CV_8U).
    * @param residualBlock The residual block (CV_16S).
    * @param result Output reconstructed block (CV_8U).
+   * @param l_bestMatch16 scratchpad matrix used in multithreading
+   * @param l_recon16  scratchpad matrix used in multiplthreading
    * @return true if inputs are valid and match in dimensions/channels.
    */
-  bool reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat &residualBlock, cv::Mat &result);
+  bool reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat &residualBlock, cv::Mat &result,  cv::Mat &l_bestMatch16, cv::Mat &l_recon16);
 };
 
 #endif // SIMPLE_CODEC_HPP

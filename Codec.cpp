@@ -88,38 +88,84 @@ bool SimpleCodec::encodePFrame(const cv::Mat &frame, EncodedResult &result)
       m_reconstructedFrame.setTo(0);
     }
 
-    int estimatedBlocks = (frame.rows / m_blockSize) * (frame.cols / m_blockSize);
+
+    int blocksX = frame.cols / m_blockSize;
+    int blocksY = frame.rows / m_blockSize;
+    int totalBlocks = blocksX * blocksY;
+
     result.motion_vectors.clear();
-    result.motion_vectors.reserve(estimatedBlocks);
+    result.motion_vectors.resize(totalBlocks);
 
-    // loop over macro blocks
-    for (int y = 0; y <= frame.rows - m_blockSize; y += m_blockSize)
-    {
-      for (int x = 0; x <= frame.cols - m_blockSize; x += m_blockSize)
-      {
-        cv::Rect blockRect(x, y, m_blockSize, m_blockSize);
+    unsigned int numThreads = std::thread::hardware_concurrency();
+    if (numThreads == 0) numThreads = 2; // Fallback if system fails to detect cores
 
-        if ((blockRect & cv::Rect(0, 0, frame.cols, frame.rows)) != blockRect)
-          continue;
+    // If we have fewer macroblock rows than threads, adjust thread count down
+    if (static_cast<unsigned int>(blocksY) < numThreads) {
+        numThreads = blocksY;
+    }
 
-        cv::Mat currentBlock = frame(blockRect);
-        cv::Mat currentYBlock = m_currentY(blockRect);
+    std::vector<std::thread> workers;
+    workers.reserve(numThreads);
 
-        MotionVector mv = findBestMotionVector(currentYBlock, m_prevY, x, y);
-        result.motion_vectors.push_back(mv);
+    auto workerTask = [&](int startRowBlock, int endRowBlock) {
+      // Allocate thread-local scratchpads once per THREAD, not per block
+      cv::Mat localRefBlock;
+      cv::Mat localReconBlock;
+      cv::Mat localBestMatch16, localRecon16; // Scratchpads for reconstruction
 
-        // used motion vector to select best match block...
-        cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
-        cv::Mat bestMatchBlock = m_previousFrame(refRect);
+      cv::Mat currentBlock, currentYBlock;
+    
+      for (int blockYIdx = startRowBlock; blockYIdx < endRowBlock; blockYIdx++) {
+        int y = blockYIdx * m_blockSize;
 
-        // calculate residual against best match block
-        cv::Mat residualBlock = result.residual(blockRect);
-        calculateResidual(currentBlock, bestMatchBlock, residualBlock);
+        for (int blockXIdx =0; blockXIdx < blocksX; blockXIdx++) {
+          int x = blockXIdx * m_blockSize;
+          int linearVectorIdx = blockYIdx * blocksX + blockXIdx;
 
-        // stop drifting the m_previous frame has to be what the decode process will see to
-        reconstructBlock(bestMatchBlock, residualBlock, m_reconBlock);
+          cv::Rect blockRect(x, y, m_blockSize, m_blockSize);
 
-        m_reconBlock.copyTo(m_reconstructedFrame(blockRect)); // Update the reference
+          currentBlock = frame(blockRect);
+          currentYBlock = m_currentY(blockRect);
+
+          MotionVector mv = findBestMotionVector(currentYBlock, m_prevY, x, y);
+          result.motion_vectors[linearVectorIdx] = mv;
+
+          // used motion vector to select best match block...
+          cv::Rect refRect(x + mv.dx, y + mv.dy, m_blockSize, m_blockSize);
+          cv::Mat bestMatchBlock = m_previousFrame(refRect);
+
+          // calculate residual against best match block
+          cv::Mat residualBlock = result.residual(blockRect);
+          calculateResidual(currentBlock, bestMatchBlock, residualBlock);
+
+          // stop drifting the m_previous frame has to be what the decode process will see to
+          reconstructBlock(bestMatchBlock, residualBlock, localReconBlock, localBestMatch16, localRecon16);
+
+          localReconBlock.copyTo(m_reconstructedFrame(blockRect));
+        }
+      }
+    };
+
+    // slice rows and spawn threads
+    int rowsPerThread = blocksY / numThreads;
+    int remainingRows = blocksY % numThreads;
+    int currentStartRow = 0;
+
+    for (unsigned int i=0; i< numThreads; i++) {
+      int currentEndRow = currentStartRow + rowsPerThread;
+
+      if (remainingRows > 0) {
+        currentEndRow++;
+        remainingRows--;
+      }
+
+      workers.push_back(std::thread(workerTask, currentStartRow, currentEndRow));
+      currentStartRow = currentEndRow;
+    }
+
+    for (auto &t : workers) {
+      if (t.joinable()) {
+        t.join();
       }
     }
 
@@ -204,7 +250,7 @@ bool SimpleCodec::quantizeResidual(cv::Mat &residualBlock)
   }
 }
 
-bool SimpleCodec::reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat &residualBlock, cv::Mat &result)
+bool SimpleCodec::reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat &residualBlock, cv::Mat &result, cv::Mat &l_bestMatch16, cv::Mat &l_recon16)
 {
   if (bestMatchBlock.empty() || residualBlock.empty())
   {
@@ -221,9 +267,9 @@ bool SimpleCodec::reconstructBlock(const cv::Mat &bestMatchBlock, const cv::Mat 
 
   try
   {
-    bestMatchBlock.convertTo(m_bestMatch16, CV_16S); // Move to 16-bit for safe math
-    cv::add(m_bestMatch16, residualBlock, m_recon16);
-    m_recon16.convertTo(result, CV_8U); // Clamp back to 0-255 range
+    bestMatchBlock.convertTo(l_bestMatch16, CV_16S); // Move to 16-bit for safe math
+    cv::add(l_bestMatch16, residualBlock, l_recon16);
+    l_recon16.convertTo(result, CV_8U); // Clamp back to 0-255 range
     return true;
   }
   catch (const cv::Exception &e)
@@ -285,7 +331,7 @@ cv::Mat SimpleCodec::decode(const EncodedResult &result)
       cv::Mat residualBlock = result.residual(blockRect);
 
       cv::Mat reconBlock;
-      reconstructBlock(refBlock, residualBlock, reconBlock);
+      reconstructBlock(refBlock, residualBlock, reconBlock, m_bestMatch16, m_recon16);
 
       // paste reconstructed block into final frame
       reconBlock.copyTo(decodedFrameYuv(blockRect));
@@ -338,11 +384,11 @@ MotionVector SimpleCodec::findBestMotionVector(const cv::Mat &currentBlock, cons
       }
 
       cv::Rect refRect(refX, refY, m_blockSize, m_blockSize);
-      m_refBlock = reference(refRect);
+      cv::Mat refBlock = reference(refRect);
 
       // Calculate SAD (Sum of Absolute Differences)
       // norm(A, B, NORM_L1) is equivalent to sum(abs(A - B))
-      double sad = cv::norm(currentBlock, m_refBlock, cv::NORM_L1);
+      double sad = cv::norm(currentBlock, refBlock, cv::NORM_L1);
 
       if (sad < minSAD)
       {
